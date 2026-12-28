@@ -1,0 +1,89 @@
+name: CrossFlow Daily Build & GitHub Pages Deploy
+
+on:
+  schedule:
+    # Runs every day at 00:00 UTC (08:00 Beijing Time / CST)
+    - cron: "0 0 * * *"
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "可选：输入自定义垂直话题（留空则抓取今日默认双向榜）"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 (stdlib only, zero pip install)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Restore recent 14-day static archive cache
+        uses: actions/cache@v4
+        with:
+          path: output
+          key: crossflow-archive-${{ github.run_id }}
+          restore-keys: |
+            crossflow-archive-
+
+      - name: Run self-test gate
+        run: python3 -W error hunt.py --selftest
+
+      - name: Scrape bidirectional feeds & localize hero screenshots
+        env:
+          TZ: Asia/Shanghai
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-2.5-flash' }}
+          AFFILIATE_RULES: ${{ vars.AFFILIATE_RULES }}
+          GLOBAL_CTA: ${{ vars.GLOBAL_CTA }}
+          CN_CTA: ${{ vars.CN_CTA }}
+          CUSTOM_TOPIC: ${{ inputs.topic }}
+        run: |
+          if [ -n "$CUSTOM_TOPIC" ]; then
+            python3 hunt.py --topic "$CUSTOM_TOPIC"
+          else
+            python3 hunt.py
+          fi
+          # Keep last 14 daily bundles so Pages artifact stays fast & compact
+          python3 -c '
+          import shutil
+          from pathlib import Path
+          import hunt
+          root = Path("output")
+          days = hunt.list_available_days(root)
+          for old_day in days[14:]:
+              shutil.rmtree(root / old_day, ignore_errors=True)
+          hunt.write_static_site_index(root)
+          '
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload static site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: output
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
