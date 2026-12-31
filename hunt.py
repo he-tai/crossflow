@@ -535,13 +535,17 @@ def call_gemini_json(prompt: str, api_key: str, model: str = "gemini-2.5-flash")
     return json.loads(text)
 
 
-def gemini_polish_item(item: dict, human_note: str = "", api_key: str | None = None, model: str | None = None) -> dict:
-    """Scrape full source page/README + hero image, then deep-rewrite posts around our focused AI Video & Creator niche."""
+def gemini_polish_item(item: dict, human_note: str = "", persona_prompt: str = "", api_key: str | None = None, model: str | None = None) -> dict:
+    """Scrape full source page/README + hero image, then deep-rewrite posts around the active creator persona."""
     key = (api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
     if not key:
         raise ValueError("尚未配置 GEMINI_API_KEY，请先点击右上角「⚙️ Gemini / 变现设置」填入 API Key")
     mdl = (model or os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash").strip()
     note = (human_note or item.get("human_note") or "").strip()
+    persona_desc = (persona_prompt or "").strip() or (
+        "国内主阵地（小红书图文号 + 视频号/抖音）：专注「AI 视频 / 短剧 / 配音字幕 / 自媒体内容自动化与一人副业提效」的实战测评博主；"
+        "海外主阵地（X 英文号）：专门把中国与全球新爆出的 AI 创作工具用硅谷 Builder 口吻做一手拆解。"
+    )
 
     hero, full_context = fetch_hero_and_context(item.get("url", ""), need_full_text=True)
     if hero and not item.get("hero_image"):
@@ -559,11 +563,10 @@ def gemini_polish_item(item: dict, human_note: str = "", api_key: str | None = N
         if note else ""
     )
 
-    prompt = f"""你的主账号垂直定位非常清晰：
-- 国内主阵地（小红书图文号 + 视频号/抖音）：专注**「AI 视频 / 短剧 / 配音字幕 / 自媒体内容自动化与一人副业提效」**的实战测评博主，读者是自媒体创作者、短视频玩家与想靠 AI 工具省钱搞副业的普通人。
-- 海外主阵地（X 英文号 `China AI & Video Tech Radar`）：专门把中国开发者圈刚爆出来的 AI 视频、短剧、开源工作流与极客工具用硅谷 Builder 地道英文第一时间介绍给海外技术圈。
+    prompt = f"""【当前博主人设与目标受众定位】
+{persona_desc}
 
-请仔细阅读下方抓取到的【原帖真实正文/README细节】，彻底抛弃机翻腔与AI套话（严禁“总而言之”、“在这个快节奏的时代”、“效率直接拉满”、“家人们”、“game-changer”、“delve”），重点拆解：**这个工具/项目具体怎么帮创作者省时间、省会员费或落地搞副业**，并点出真实优缺点或使用门槛。
+请仔细阅读下方抓取到的【原帖真实正文/README细节】，彻底抛弃机翻腔与AI套话（严禁“总而言之”、“在这个快节奏的时代”、“效率直接拉满”、“家人们”、“game-changer”、“delve”），完全站在上述博主人设视角，拆解这个项目具体能帮你的目标读者解决什么痛点、省多少时间或金钱，并点出真实优缺点或门槛。
 {human_block}
 【选题元数据】
 - 搬运方向：{"海外抓数据 → 编译发国内小红书/视频号" if is_g2c else "国内抓数据 → 编译成地道英文发海外 X (破冰吸粉)"}
@@ -617,14 +620,15 @@ def gemini_polish_item(item: dict, human_note: str = "", api_key: str | None = N
     return item
 
 
-def gemini_polish_roundup(items: list[dict], human_note: str = "", mon_cfg: dict[str, str] | None = None, api_key: str | None = None, model: str | None = None) -> dict:
-    """Use Gemini to weave 2-8 selected items into a cohesive creator-focused Xiaohongshu carousel post, 45s script, and X Thread."""
+def gemini_polish_roundup(items: list[dict], human_note: str = "", persona_prompt: str = "", mon_cfg: dict[str, str] | None = None, api_key: str | None = None, model: str | None = None) -> dict:
+    """Use Gemini to weave 2-8 selected items into a cohesive persona-tailored Xiaohongshu carousel post, 45s script, and X Thread."""
     key = (api_key or os.environ.get("GEMINI_API_KEY") or "").strip()
     if not key:
         raise ValueError("尚未配置 GEMINI_API_KEY，请先点击右上角「⚙️ Gemini / 变现设置」填入 API Key")
     mdl = (model or os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash").strip()
     cfg = mon_cfg or {}
     note = (human_note or "").strip()
+    persona_desc = (persona_prompt or "").strip() or "专注「AI 视频 / 短剧 / 配音字幕 / 自媒体创作提效与一人副业工具」的实战博主"
 
     brief_lines = []
     for idx, it in enumerate(items[:8], 1):
@@ -636,8 +640,8 @@ def gemini_polish_roundup(items: list[dict], human_note: str = "", mon_cfg: dict
         )
     human_block = f"\n【博主亲自实测总评（必须自然融入小红书开头、45s口播开场与 X Thread 首条推文中）】\n“{note}”\n" if note else ""
 
-    prompt = f"""你的账号垂直定位是**「AI 视频 / 短剧 / 配音字幕 / 自媒体创作提效与一人副业工具猎人」**（国内小红书+视频号，海外 X 英文号）。
-请将以下精选的 {len(brief_lines)} 个高潜工具/开源项目串联成一套面向创作者与副业玩家的爆款盘点合集（严禁AI套话、严禁空洞吹捧，每条点出能省多少时间/解决什么具体创作痛点）。
+    prompt = f"""【当前博主人设与受众定位】{persona_desc}
+请站在该人设视角，将以下精选的 {len(brief_lines)} 个高潜项目串联成一套极具收藏欲的爆款盘点合集（严禁AI套话、严禁空洞吹捧，每条点出对你的目标受众具体解决什么痛点）。
 {human_block}
 【入选项目清单】
 {chr(10).join(brief_lines)}
@@ -1522,8 +1526,8 @@ def render_studio_html(payload: dict) -> str:
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CrossFlow · 国内外双向信息差工作台 ({date_str})</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CrossFlow · 自媒体跨语种爆款工作台 ({date_str})</title>
   <style>
     :root {{
       --bg: #090b10;
@@ -1539,7 +1543,11 @@ def render_studio_html(payload: dict) -> str:
       --accent: #38bdf8;
       --sparkle: #a78bfa;
       --radius: 10px;
+      --target-size: 24px;
       --icon-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'></polyline></svg>");
+    }}
+    @media (pointer: coarse) {{
+      :root {{ --target-size: 44px; }}
     }}
     * {{ box-sizing: border-box; }}
     html, body {{ height: 100%; margin: 0; background: var(--bg); color: var(--fg); }}
@@ -1548,8 +1556,13 @@ def render_studio_html(payload: dict) -> str:
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      overflow-wrap: break-word;
     }}
-    @media (max-width: 860px) {{ body {{ height: auto; overflow: auto; }} }}
+    :where(a, code) {{ overflow-wrap: anywhere; }}
+    @media (max-width: 860px) {{
+      html {{ scroll-padding-bottom: calc(3.8rem + env(safe-area-inset-bottom, 0px)); }}
+      body {{ height: auto; min-height: 100%; overflow: auto; padding-bottom: calc(3.6rem + env(safe-area-inset-bottom, 0px)); }}
+    }}
     h1, h2, h3 {{ text-wrap: balance; margin: 0; font-weight: 600; letter-spacing: -0.01em; }}
     p, li {{ text-wrap: pretty; margin: 0; }}
     .visually-hidden {{
@@ -1667,7 +1680,74 @@ def render_studio_html(payload: dict) -> str:
     @media (max-width: 860px) {{ .workspace {{ grid-template-columns: 1fr; }} }}
 
     .feed-pane {{ border-right: 1px solid var(--line); overflow-y: auto; background: var(--bg); display: flex; flex-direction: column; }}
-    @media (max-width: 860px) {{ .feed-pane {{ max-height: 340px; border-right: none; border-bottom: 1px solid var(--line); }} }}
+    @media (max-width: 860px) {{
+      html {{ scroll-padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px)); }}
+      .feed-pane {{
+        border-right: none;
+        padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+        scroll-padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+      }}
+      .detail-pane {{
+        padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+        scroll-padding-bottom: calc(4.25rem + env(safe-area-inset-bottom, 0px));
+      }}
+      body[data-mobile-pane="detail"] .feed-pane {{ display: none; }}
+      body[data-mobile-pane="feed"] .detail-pane {{ display: none; }}
+    }}
+    .mobile-tabbar {{ display: none; }}
+    @media (max-width: 860px) {{
+      .mobile-tabbar {{
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+        display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem;
+        padding: 0.45rem max(0.75rem, env(safe-area-inset-right, 0px)) max(0.55rem, env(safe-area-inset-bottom, 0px)) max(0.75rem, env(safe-area-inset-left, 0px));
+        background: rgba(16, 19, 26, 0.96); border-top: 1px solid var(--line-strong); backdrop-filter: blur(8px);
+      }}
+      .mobile-tabbar button {{ min-block-size: 40px; font-weight: 600; }}
+    }}
+
+    /* Native Modal Teleprompter Dialog */
+    dialog:modal {{
+      overscroll-behavior: contain;
+    }}
+    dialog::backdrop {{
+      overflow: hidden;
+      overscroll-behavior: contain;
+      background-color: rgba(0, 0, 0, 0.82);
+      backdrop-filter: blur(4px);
+    }}
+    #teleprompter-dialog {{
+      width: min(860px, 94vw);
+      height: min(82vh, 720px);
+      margin: auto;
+      padding: 0;
+      background: #07090e;
+      color: #f8fafc;
+      border: 1px solid var(--line-strong);
+      border-radius: 14px;
+    }}
+    #teleprompter-dialog[open] {{
+      display: flex;
+      flex-direction: column;
+    }}
+    .tp-header {{
+      flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 0.5rem; padding: 0.75rem 1rem; background: var(--surface); border-bottom: 1px solid var(--line);
+    }}
+    .tp-header h1 {{ font-size: 0.95rem; font-weight: 650; }}
+    .tp-controls {{ display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }}
+    .tp-stage {{
+      position: relative; flex: 1; min-height: 0; overflow-y: auto;
+      padding: 28vh 2.2rem 42vh; scroll-behavior: auto; overscroll-behavior: contain;
+    }}
+    .tp-stage[data-mirror="true"] {{ transform: scaleX(-1); }}
+    .tp-eyeline {{
+      position: sticky; top: 18%; left: 0; right: 0; height: 3px;
+      background: rgba(20, 184, 166, 0.45); pointer-events: none; margin-bottom: -3px;
+    }}
+    .tp-text {{
+      font-size: var(--tp-font-size, 2rem); font-weight: 650; line-height: 1.72;
+      white-space: pre-wrap; color: #f8fafc; max-width: 680px; margin: 0 auto;
+    }}
     .batch-bar {{
       position: sticky; top: 0; z-index: 5;
       display: flex; align-items: center; justify-content: space-between; gap: 0.35rem;
@@ -1939,6 +2019,15 @@ def render_studio_html(payload: dict) -> str:
     <div class="top-actions">
       <span id="global-status" class="status-line" role="status"></span>
       <span id="daily-quota-pill" class="quota-badge" title="单兵铁律：每个平台只养1个精品号，每天精发1篇防降权">今日已发 0 篇</span>
+      <label for="persona-select" class="visually-hidden">博主赛道人设</label>
+      <select id="persona-select" class="day-select" title="切换你的自媒体博主人设：一键抓源词、标签与 Gemini 改写口吻自动同步">
+        <option value="ai_video">🎭 人设：AI视频与自媒体</option>
+        <option value="biz_money">🎭 人设：商业搞钱与副业</option>
+        <option value="office_eff">🎭 人设：职场打工人提效</option>
+        <option value="design_art">🎭 人设：设计美学与创意</option>
+        <option value="ecom_global">🎭 人设：跨境出海与独立站</option>
+        <option value="custom">✏️ 自定义专属人设…</option>
+      </select>
       <button type="button" id="btn-ai-settings" class="btn btn-gemini" aria-expanded="false" aria-controls="ai-config-bar">✦ Gemini / 变现设置</button>
       <textarea id="roundup-md" class="visually-hidden" readonly aria-hidden="true"></textarea>
       <span class="copy">
@@ -1987,6 +2076,11 @@ def render_studio_html(payload: dict) -> str:
                  placeholder="例：每天跨语种扒全球一手神器，主页置顶有工具合集">
         </div>
       </div>
+      <div class="monetize-field">
+        <label for="custom-persona-input">自定义博主人设与读者定位（当上方选择「✏️ 自定义专属人设」时生效，保存于本机浏览器）</label>
+        <input type="text" id="custom-persona-input" name="custom_persona" class="text-input"
+               placeholder="例：我是专注宝妈副业与儿童绘本AI制作的博主，语气亲切接地气，重点讲零代码上手与带娃省时间">
+      </div>
     </form>
   </section>
 
@@ -2007,14 +2101,46 @@ def render_studio_html(payload: dict) -> str:
       </div>
     </div>
 
-    <div class="topic-saved" aria-label="垂直赛道一键抓源与已存话题">
-      <button type="button" class="quick-topic-btn" data-quick-topic="AI视频 短剧">🎬 AI视频与短剧</button>
-      <button type="button" class="quick-topic-btn" data-quick-topic="TTS 配音 字幕">🎙️ 配音与字幕</button>
-      <button type="button" class="quick-topic-btn" data-quick-topic="小红书 自媒体 自动化">✍️ 自媒体图文提效</button>
-      <button type="button" class="quick-topic-btn" data-quick-topic="独立开发 副业 SaaS">💰 一人副业搞钱</button>
+    <div class="topic-saved" aria-label="垂直赛道一键抓源与囤稿箱">
+      <span id="persona-quick-pills" style="display:inline-flex;gap:0.35rem;flex-wrap:wrap"></span>
+      <button type="button" class="topic-tag" id="btn-backlog-ds" aria-current="false" title="好素材先囤起来，每天取1篇发防刷屏限流">⭐ 待发囤稿箱 (0)</button>
       <span id="saved-topics" style="display:inline-flex;gap:0.35rem;flex-wrap:wrap"></span>
     </div>
   </section>
+
+  <input type="file" id="custom-img-input" accept="image/*" class="visually-hidden" aria-hidden="true" tabindex="-1">
+
+  <dialog id="teleprompter-dialog" closedby="any" aria-labelledby="tp-title">
+    <div class="tp-header">
+      <h1 id="tp-title">🎥 口播全屏提词器</h1>
+      <div class="tp-controls">
+        <button type="button" class="btn btn-accent" id="tp-play-btn" autofocus>▶ 开始滚动</button>
+        <button type="button" class="btn btn-ghost" id="tp-reset-btn">↺ 重头</button>
+        <label for="tp-speed" style="font-size:0.76rem;color:var(--fg-2)">速度</label>
+        <select id="tp-speed" class="day-select">
+          <option value="0.7">慢速 0.7x</option>
+          <option value="1.1" selected>自然 1.0x</option>
+          <option value="1.6">快节奏 1.5x</option>
+          <option value="2.2">极速 2.0x</option>
+        </select>
+        <button type="button" class="btn btn-ghost" id="tp-font-inc" title="放大字号">A+</button>
+        <button type="button" class="btn btn-ghost" id="tp-font-dec" title="缩小字号">A-</button>
+        <button type="button" class="btn btn-ghost" id="tp-mirror-btn" aria-pressed="false">⇄ 镜像</button>
+        <form method="dialog" style="margin:0">
+          <button type="submit" class="btn">✕ 关闭</button>
+        </form>
+      </div>
+    </div>
+    <div class="tp-stage" id="tp-stage" tabindex="0">
+      <div class="tp-eyeline" aria-hidden="true"></div>
+      <div class="tp-text" id="tp-text"></div>
+    </div>
+  </dialog>
+
+  <nav class="mobile-tabbar" aria-label="手机端视图切换">
+    <button type="button" class="btn" id="mob-tab-feed" aria-pressed="false">📋 选题库</button>
+    <button type="button" class="btn btn-accent" id="mob-tab-detail" aria-pressed="true">✍️ 改稿与存图</button>
+  </nav>
 
   <main class="workspace">
     <aside class="feed-pane" id="feed-list" aria-label="选题列表"></aside>
@@ -2060,10 +2186,105 @@ def render_studio_html(payload: dict) -> str:
       cat: 'all',
       mode: 'single', // 'single' | 'roundup'
       selectedId: INITIAL.items[0]?.id || null,
-      cardStyle: 'auto', // 'auto' | 'light' | 'dark' | 'cover'
+      cardStyle: 'auto', // 'auto' | 'light' | 'notes' | 'dark' | 'cover'
+      cardSticker: '',
+      personaKey: localStorage.getItem('crossflow_persona') || 'ai_video',
       roundupDraft: null,
       roundupSig: '',
     }};
+    document.body.dataset.mobilePane = window.innerWidth <= 860 ? 'feed' : 'detail';
+
+    const PERSONA_PRESETS = {{
+      ai_video: {{
+        label: 'AI视频与自媒体',
+        tags: '#AI视频 #自媒体工具 #效率神器',
+        pills: [['🎬 AI视频与短剧', 'AI视频 短剧'], ['🎙️ 配音与字幕', 'TTS 配音 字幕'], ['✍️ 自媒体图文提效', '小红书 自媒体 自动化'], ['💰 一人副业搞钱', '独立开发 副业 SaaS']],
+        prompt: '专注「AI视频/短剧/配音字幕/自媒体内容自动化与一人副业提效」的实战测评博主，读者是自媒体创作者与短视频玩家，突出怎么省剪辑时间和会员费。',
+      }},
+      biz_money: {{
+        label: '商业搞钱与副业',
+        tags: '#搞钱思路 #一人公司 #副业拆解 #商业思维',
+        pills: [['💰 一人公司案例', 'Indie Hacker SaaS'], ['📈 商业变现路子', 'micro saas revenue'], ['🤖 自动化被动收入', 'automation business'], ['🔥 副业新风口', '副业 搞钱 独立开发']],
+        prompt: '商业嗅觉敏锐的「一人公司与副业搞钱拆解」博主，不讲枯燥代码，重点拆解它的商业模式、谁在买单、普通人怎么拿来做副业或降本增效。',
+      }},
+      office_eff: {{
+        label: '职场打工人提效',
+        tags: '#职场干货 #打工人效率 #办公神器 #早下班技巧',
+        pills: [['📊 PPT与文档汇报', 'PPT slide pdf'], ['📝 会议纪要与OCR', 'meeting notes ocr'], ['💻 办公摸鱼利器', 'productivity mac windows'], ['📚 知识库与总结', 'obsidian notion ai']],
+        prompt: '帮打工人准点下班的「职场办公效率」博主，用“省掉2小时加班、告别重复改PPT/贴表格”的接地气打工人口吻拆解使用场景。',
+      }},
+      design_art: {{
+        label: '设计美学与创意',
+        tags: '#设计师神器 #视觉灵感 #审美积累 #AI设计',
+        pills: [['🎨 视觉生成与海报', 'image generation poster'], ['✨ UI交互与动效', 'UI animation figma'], ['📷 摄影修图与3D', 'photo editing 3D'], ['🖌️ 独立设计工具', 'design creative tool']],
+        prompt: '审美在线的「视觉设计与创意灵感」博主，重点点评交互细节、出图美感、设计工作流提效与免费可商用属性。',
+      }},
+      ecom_global: {{
+        label: '跨境出海与独立站',
+        tags: '#跨境电商 #独立站运营 #TikTok出海 #外贸获客',
+        pills: [['🛍️ 独立站与Shopify', 'Shopify ecommerce'], ['📣 TikTok带货素材', 'TikTok video product'], ['🔍 海外SEO与获客', 'SEO lead generation'], ['🌍 跨境出海工具', '跨境 出海 电商']],
+        prompt: '一线「跨境电商与出海增长」操盘手，直奔投产比（ROI）、商品带货视频批量制作、海外获客转化率与防封痛点。',
+      }},
+      custom: {{
+        label: '自定义专属人设',
+        tags: '#干货分享 #实用工具 #效率提升',
+        pills: [['🔥 AI热门新工具', 'AI tool'], ['🎬 视频与图文', 'video content'], ['💼 效率与自动化', 'workflow automation'], ['💡 独立开发新作', 'indie maker']],
+        prompt: '',
+      }},
+    }};
+
+    function getActivePersona() {{
+      const base = PERSONA_PRESETS[state.personaKey] || PERSONA_PRESETS.ai_video;
+      if (state.personaKey === 'custom') {{
+        const customText = (localStorage.getItem('crossflow_custom_persona') || '').trim();
+        return Object.assign({{}}, base, {{
+          prompt: customText || '真实接地气的垂直领域自媒体博主，用大白话拆解核心痛点、真实优缺点与落地场景。',
+        }});
+      }}
+      return base;
+    }}
+
+    function getBacklogList() {{
+      try {{ return JSON.parse(localStorage.getItem('crossflow_backlog') || '[]'); }} catch {{ return []; }}
+    }}
+    function isBacklogged(url) {{
+      return getBacklogList().some((x) => x.url === url);
+    }}
+    function syncBacklogDataset() {{
+      const list = getBacklogList();
+      datasets.set('backlog', {{
+        date: INITIAL.date,
+        topic: '⭐ 待发囤稿箱',
+        is_backlog: true,
+        items: list,
+        roundup_md: list.map((x) => x.article_md || '').join('\\n\\n'),
+      }});
+      const btn = document.getElementById('btn-backlog-ds');
+      if (btn) {{
+        btn.textContent = `⭐ 待发囤稿箱 (${{list.length}})`;
+        btn.setAttribute('aria-current', String(currentDatasetKey === 'backlog'));
+      }}
+    }}
+    function toggleBacklogItem(item) {{
+      if (!item?.url) return false;
+      const list = getBacklogList();
+      const idx = list.findIndex((x) => x.url === item.url);
+      let added = false;
+      if (idx >= 0) {{
+        list.splice(idx, 1);
+      }} else {{
+        const copy = Object.assign({{}}, item, {{ id: 'backlog-' + Date.now() }});
+        // Preserve absolute remote hero_image for cross-date portability
+        if (copy.local_hero && copy.hero_image && copy.hero_image.startsWith('http')) {{
+          delete copy.local_hero;
+        }}
+        list.unshift(copy);
+        added = true;
+      }}
+      localStorage.setItem('crossflow_backlog', JSON.stringify(list.slice(0, 60)));
+      syncBacklogDataset();
+      return added;
+    }}
 
     const urlParams = new URLSearchParams(location.search);
     if (urlParams.get('token')) {{
@@ -2257,6 +2478,7 @@ def render_studio_html(payload: dict) -> str:
 
     function resolveHeroSrc(item) {{
       if (!item) return '';
+      if (item._customHeroSrc) return item._customHeroSrc;
       if (item.local_hero) return item.local_hero;
       const u = item.hero_image || '';
       if (!u) return '';
@@ -2326,6 +2548,58 @@ def render_studio_html(payload: dict) -> str:
       ctx.stroke();
     }}
 
+    function drawCornerSticker(ctx, text, isLight) {{
+      if (!text) return;
+      ctx.save();
+      ctx.translate(908, 174);
+      ctx.rotate(-0.07);
+      const fontStack = '-apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.font = `800 24px ${{fontStack}}`;
+      const w = ctx.measureText(text).width + 44;
+      roundRect(ctx, -w / 2, -26, w, 50, 12);
+      ctx.fillStyle = isLight ? '#DC2626' : '#F59E0B';
+      ctx.shadowColor = 'rgba(0,0,0,0.22)';
+      ctx.shadowBlur = 14;
+      ctx.fill();
+      ctx.fillStyle = isLight ? '#FFFFFF' : '#090C12';
+      ctx.textAlign = 'center';
+      ctx.fillText(text, 0, 8);
+      ctx.restore();
+      ctx.textAlign = 'left';
+    }}
+
+    function drawNotesPaperChrome(ctx, rightLabel, fontStack) {{
+      ctx.fillStyle = '#F5F0E1';
+      ctx.fillRect(0, 0, 1080, 1440);
+      ctx.save();
+      ctx.shadowColor = 'rgba(28, 25, 23, 0.08)';
+      ctx.shadowBlur = 28;
+      roundRect(ctx, 48, 48, 984, 1344, 28);
+      ctx.fillStyle = '#FFFDF7';
+      ctx.fill();
+      ctx.restore();
+      roundRect(ctx, 48, 48, 984, 1344, 28);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#E7E0CE';
+      ctx.stroke();
+
+      // Subtle ruled notebook horizontal lines
+      ctx.strokeStyle = '#F1ECE0';
+      ctx.lineWidth = 1.5;
+      for (let ly = 210; ly < 1260; ly += 54) {{
+        ctx.beginPath(); ctx.moveTo(96, ly); ctx.lineTo(984, ly); ctx.stroke();
+      }}
+      // Apple Notes top header bar
+      ctx.font = `700 26px ${{fontStack}}`;
+      ctx.fillStyle = '#D97706';
+      ctx.fillText('‹ 备忘录', 98, 126);
+      ctx.font = '600 22px ui-monospace, Menlo, monospace';
+      ctx.fillStyle = '#A8A29E';
+      ctx.textAlign = 'right';
+      ctx.fillText(rightLabel, 980, 126);
+      ctx.textAlign = 'left';
+    }}
+
     async function renderPosterCanvas(canvas, item, opts = {{}}) {{
       if (!canvas || !item) return;
       const ctx = canvas.getContext('2d');
@@ -2334,75 +2608,85 @@ def render_studio_html(payload: dict) -> str:
 
       const isEn = item.card_lang === 'en';
       const resolvedStyle = state.cardStyle === 'auto' ? (isEn ? 'dark' : 'light') : state.cardStyle;
-      const isLight = resolvedStyle === 'light';
+      const isNotes = resolvedStyle === 'notes';
+      const isLight = resolvedStyle === 'light' || isNotes;
       const isCover = resolvedStyle === 'cover';
       const heroImg = await loadProxiedHero(item);
 
       const bg = isLight ? '#F7F5F0' : '#090C12';
       const cardBg = isLight ? '#FFFFFF' : '#111622';
-      const borderCol = isLight ? '#E5E2DC' : '#222B3D';
-      const fg = isLight ? '#111827' : '#F8FAFC';
-      const fg2 = isLight ? '#4B5563' : '#CBD5E1';
-      const muted = isLight ? '#9CA3AF' : '#64748B';
-      const accent = isLight ? '#E11D48' : (isEn ? '#F59E0B' : '#14B8A6');
+      const borderCol = isNotes ? '#E7E0CE' : (isLight ? '#E5E2DC' : '#222B3D');
+      const fg = isNotes ? '#1C1917' : (isLight ? '#111827' : '#F8FAFC');
+      const fg2 = isNotes ? '#44403C' : (isLight ? '#4B5563' : '#CBD5E1');
+      const muted = isNotes ? '#A8A29E' : (isLight ? '#9CA3AF' : '#64748B');
+      const accent = isNotes ? '#B45309' : (isLight ? '#E11D48' : (isEn ? '#F59E0B' : '#14B8A6'));
       const fontStack = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif';
 
-      // Canvas Background
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, 1080, 1440);
-
-      // Outer Editorial Frame
-      ctx.save();
-      ctx.shadowColor = isLight ? 'rgba(17, 24, 39, 0.06)' : 'rgba(0,0,0,0.4)';
-      ctx.shadowBlur = 32;
-      roundRect(ctx, 52, 52, 976, 1336, 28);
-      ctx.fillStyle = cardBg;
-      ctx.fill();
-      ctx.restore();
-      roundRect(ctx, 52, 52, 976, 1336, 28);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = borderCol;
-      ctx.stroke();
-
-      // Top Accent Strip
-      ctx.fillStyle = accent;
-      roundRect(ctx, 52, 52, 976, 10, 5);
-      ctx.fill();
-
-      // Header Pill & Date / Slide Badge
-      const badgeText = isEn
-        ? `${{item.source}} · ${{item.en_metric}}`.slice(0, 34)
-        : `${{item.source}} · ${{item.metric}}`.slice(0, 26);
-      ctx.font = `600 23px ${{fontStack}}`;
-      const pillW = Math.min(540, ctx.measureText(badgeText).width + 66);
-      roundRect(ctx, 104, 112, pillW, 48, 24);
-      ctx.fillStyle = isLight ? '#FFF1F2' : '#1A2234';
-      ctx.fill();
-      ctx.beginPath(); ctx.arc(132, 136, 7, 0, Math.PI * 2);
-      ctx.fillStyle = accent; ctx.fill();
-      ctx.fillStyle = isLight ? '#BE123C' : '#F1F5F9';
-      ctx.fillText(badgeText, 152, 144);
-
-      ctx.font = '700 22px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillStyle = opts.slideNum ? accent : muted;
-      ctx.textAlign = 'right';
       const rightTag = opts.slideNum
         ? `P0${{opts.slideNum}} / 0${{opts.slideTotal}}  ·  ${{getActiveData().date}}`
         : getActiveData().date;
-      ctx.fillText(rightTag, 972, 144);
-      ctx.textAlign = 'left';
 
-      // Headline
+      if (isNotes) {{
+        drawNotesPaperChrome(ctx, rightTag, fontStack);
+      }} else {{
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 1080, 1440);
+        ctx.save();
+        ctx.shadowColor = isLight ? 'rgba(17, 24, 39, 0.06)' : 'rgba(0,0,0,0.4)';
+        ctx.shadowBlur = 32;
+        roundRect(ctx, 52, 52, 976, 1336, 28);
+        ctx.fillStyle = cardBg;
+        ctx.fill();
+        ctx.restore();
+        roundRect(ctx, 52, 52, 976, 1336, 28);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = borderCol;
+        ctx.stroke();
+
+        ctx.fillStyle = accent;
+        roundRect(ctx, 52, 52, 976, 10, 5);
+        ctx.fill();
+
+        const badgeText = isEn
+          ? `${{item.source}} · ${{item.en_metric}}`.slice(0, 34)
+          : `${{item.source}} · ${{item.metric}}`.slice(0, 26);
+        ctx.font = `600 23px ${{fontStack}}`;
+        const pillW = Math.min(540, ctx.measureText(badgeText).width + 66);
+        roundRect(ctx, 104, 112, pillW, 48, 24);
+        ctx.fillStyle = isLight ? '#FFF1F2' : '#1A2234';
+        ctx.fill();
+        ctx.beginPath(); ctx.arc(132, 136, 7, 0, Math.PI * 2);
+        ctx.fillStyle = accent; ctx.fill();
+        ctx.fillStyle = isLight ? '#BE123C' : '#F1F5F9';
+        ctx.fillText(badgeText, 152, 144);
+
+        ctx.font = '700 22px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillStyle = opts.slideNum ? accent : muted;
+        ctx.textAlign = 'right';
+        ctx.fillText(rightTag, 972, 144);
+        ctx.textAlign = 'left';
+      }}
+
+      // Headline (with fluorescent highlighter marker stroke in Apple Notes mode!)
       const headline = item.card_headline || item.display_title;
       const headSize = isCover ? 68 : (headline.length > 16 ? 48 : 58);
       ctx.font = `800 ${{headSize}}px ${{fontStack}}`;
-      ctx.fillStyle = fg;
       const hLines = wrapCanvasLines(ctx, headline, 868, isCover ? 3 : 2);
-      let y = 236;
+      let y = isNotes ? 218 : 236;
       for (const ln of hLines) {{
+        if (isNotes && ln) {{
+          const lw = Math.min(872, ctx.measureText(ln).width + 16);
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.78)';
+          roundRect(ctx, 98, y - headSize * 0.42, lw, headSize * 0.52, 6);
+          ctx.fill();
+        }}
+        ctx.fillStyle = fg;
         ctx.fillText(ln, 104, y);
         y += headSize * 1.28;
       }}
+
+      const stickerText = item.card_sticker ?? state.cardSticker;
+      drawCornerSticker(ctx, stickerText, isLight);
 
       // Kicker subtitle
       ctx.font = `600 24px ${{fontStack}}`;
@@ -2507,52 +2791,67 @@ def render_studio_html(payload: dict) -> str:
 
       const allEn = items.every((x) => x.direction === 'cn_to_global');
       const resolvedStyle = state.cardStyle === 'auto' ? (allEn ? 'dark' : 'light') : state.cardStyle;
-      const isLight = resolvedStyle === 'light';
+      const isNotes = resolvedStyle === 'notes';
+      const isLight = resolvedStyle === 'light' || isNotes;
       const bg = isLight ? '#F7F5F0' : '#090C12';
       const cardBg = isLight ? '#FFFFFF' : '#111622';
-      const borderCol = isLight ? '#E5E2DC' : '#222B3D';
-      const fg = isLight ? '#111827' : '#F8FAFC';
-      const fg2 = isLight ? '#4B5563' : '#CBD5E1';
-      const muted = isLight ? '#9CA3AF' : '#64748B';
-      const accent = isLight ? '#E11D48' : (allEn ? '#F59E0B' : '#14B8A6');
+      const borderCol = isNotes ? '#E7E0CE' : (isLight ? '#E5E2DC' : '#222B3D');
+      const fg = isNotes ? '#1C1917' : (isLight ? '#111827' : '#F8FAFC');
+      const fg2 = isNotes ? '#44403C' : (isLight ? '#4B5563' : '#CBD5E1');
+      const muted = isNotes ? '#A8A29E' : (isLight ? '#9CA3AF' : '#64748B');
+      const accent = isNotes ? '#B45309' : (isLight ? '#E11D48' : (allEn ? '#F59E0B' : '#14B8A6'));
       const fontStack = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif';
 
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, 1080, 1440);
-      roundRect(ctx, 52, 52, 976, 1336, 28);
-      ctx.fillStyle = cardBg;
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = borderCol;
-      ctx.stroke();
+      if (isNotes) {{
+        drawNotesPaperChrome(ctx, `COVER · ${{getActiveData().date}}`, fontStack);
+      }} else {{
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 1080, 1440);
+        roundRect(ctx, 52, 52, 976, 1336, 28);
+        ctx.fillStyle = cardBg;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = borderCol;
+        ctx.stroke();
 
-      ctx.fillStyle = accent;
-      roundRect(ctx, 52, 52, 976, 12, 6);
-      ctx.fill();
+        ctx.fillStyle = accent;
+        roundRect(ctx, 52, 52, 976, 12, 6);
+        ctx.fill();
 
-      const kicker = draft.cover_kicker || (allEn ? `CHINA TECH RADAR · TOP ${{items.length}}` : `全球一手情报盘点 · 精选 ${{items.length}} 款`);
-      ctx.font = `700 23px ${{fontStack}}`;
-      const pillW = Math.min(580, ctx.measureText(kicker).width + 66);
-      roundRect(ctx, 104, 112, pillW, 48, 24);
-      ctx.fillStyle = isLight ? '#FFF1F2' : '#1A2234';
-      ctx.fill();
-      ctx.beginPath(); ctx.arc(132, 136, 7, 0, Math.PI * 2);
-      ctx.fillStyle = accent; ctx.fill();
-      ctx.fillStyle = isLight ? '#BE123C' : '#F1F5F9';
-      ctx.fillText(kicker, 152, 144);
+        const kicker = draft.cover_kicker || (allEn ? `CHINA TECH RADAR · TOP ${{items.length}}` : `全球一手情报盘点 · 精选 ${{items.length}} 款`);
+        ctx.font = `700 23px ${{fontStack}}`;
+        const pillW = Math.min(580, ctx.measureText(kicker).width + 66);
+        roundRect(ctx, 104, 112, pillW, 48, 24);
+        ctx.fillStyle = isLight ? '#FFF1F2' : '#1A2234';
+        ctx.fill();
+        ctx.beginPath(); ctx.arc(132, 136, 7, 0, Math.PI * 2);
+        ctx.fillStyle = accent; ctx.fill();
+        ctx.fillStyle = isLight ? '#BE123C' : '#F1F5F9';
+        ctx.fillText(kicker, 152, 144);
 
-      ctx.font = '700 22px ui-monospace, Menlo, monospace';
-      ctx.fillStyle = muted;
-      ctx.textAlign = 'right';
-      ctx.fillText(`COVER · ${{getActiveData().date}}`, 972, 144);
-      ctx.textAlign = 'left';
+        ctx.font = '700 22px ui-monospace, Menlo, monospace';
+        ctx.fillStyle = muted;
+        ctx.textAlign = 'right';
+        ctx.fillText(`COVER · ${{getActiveData().date}}`, 972, 144);
+        ctx.textAlign = 'left';
+      }}
 
       const headline = draft.cover_headline || (allEn ? `${{items.length}} High-Signal Tech Builds Worth Knowing` : `一口气扒完 ${{items.length}} 个刚火的硬核神器`);
       ctx.font = `800 60px ${{fontStack}}`;
-      ctx.fillStyle = fg;
       const hLines = wrapCanvasLines(ctx, headline, 868, 2);
-      let y = 240;
-      for (const ln of hLines) {{ ctx.fillText(ln, 104, y); y += 76; }}
+      let y = isNotes ? 222 : 240;
+      for (const ln of hLines) {{
+        if (isNotes && ln) {{
+          const lw = Math.min(872, ctx.measureText(ln).width + 16);
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.78)';
+          roundRect(ctx, 98, y - 26, lw, 32, 6);
+          ctx.fill();
+        }}
+        ctx.fillStyle = fg;
+        ctx.fillText(ln, 104, y);
+        y += 76;
+      }}
+      drawCornerSticker(ctx, state.cardSticker, isLight);
 
       ctx.font = `600 26px ${{fontStack}}`;
       ctx.fillStyle = accent;
@@ -2560,7 +2859,7 @@ def render_studio_html(payload: dict) -> str:
       y += 46;
 
       // Load up to 2 real product screenshots for a clean side-by-side preview strip on the cover
-      const heroCandidates = items.filter((x) => x.local_hero || x.hero_image).slice(0, 2);
+      const heroCandidates = items.filter((x) => x._customHeroSrc || x.local_hero || x.hero_image).slice(0, 2);
       const heroImgs = (await Promise.all(heroCandidates.map((x) => loadProxiedHero(x)))).filter(Boolean);
       if (heroImgs.length === 2) {{
         drawFramedScreenshot(ctx, heroImgs[0], 104, y, 424, 270, isLight);
@@ -2635,7 +2934,7 @@ def render_studio_html(payload: dict) -> str:
       const xhsLines = items.map((it, i) =>
         `📍 P${{i + 2}}｜${{it.display_title}}（${{it.source}} ${{it.metric}}）\\n👉 解决痛点：${{it.zh_summary}}。`
       ).join('\\n\\n');
-      let xhsBody = `今天把国内外刚冲上热榜的 ${{n}} 个高潜新工具/项目筛了一遍，剔除套壳噱头，只留真正能落地的狠活（左滑看每个项目的原帖实测图）：\\n\\n${{xhsLines}}\\n\\n💡 这 ${{n}} 个里面你最想先试第几个？怕忘建议先收藏，评论区聊聊你的使用场景！（纯技术整理无广，0外链）\\n\\n#AI工具合集 #效率神器 #信息差 #独立开发 #开源项目`;
+      let xhsBody = `今天把国内外刚冲上热榜的 ${{n}} 个高潜新工具/项目筛了一遍，剔除套壳噱头，只留真正能落地的狠活（左滑看每个项目的原帖实测图）：\\n\\n${{xhsLines}}\\n\\n💡 这 ${{n}} 个里面你最想先试第几个？怕忘建议先收藏，评论区聊聊你的使用场景！（纯干货整理无广，0外链）\\n\\n${{getActivePersona().tags}} #工具合集 #信息差`;
       if (cnCta && !xhsBody.includes(cnCta)) xhsBody += `\\n\\n${{cnCta}}`;
 
       const totalTweets = n + 1;
@@ -2701,19 +3000,26 @@ def render_studio_html(payload: dict) -> str:
       btn.textContent = (hasGeminiKey ? '🟢 Gemini 已就绪' : '✦ Gemini / 变现设置') + affSuffix;
     }}
 
-    function renderSavedTopics() {{
-      const box = document.getElementById('saved-topics');
+    function renderPersonaPills() {{
+      const wrap = document.getElementById('persona-quick-pills');
+      if (!wrap) return;
       const activeTopic = getActiveData().topic || '';
-      document.querySelectorAll('.quick-topic-btn').forEach((b) => {{
-        b.setAttribute('aria-current', String(b.dataset.quickTopic === activeTopic));
-      }});
-      const quickSet = new Set(Array.from(document.querySelectorAll('.quick-topic-btn')).map((b) => b.dataset.quickTopic));
+      wrap.innerHTML = getActivePersona().pills.map(([label, q]) =>
+        `<button type="button" class="quick-topic-btn" data-quick-topic="${{esc(q)}}" aria-current="${{q === activeTopic ? 'true' : 'false'}}">${{esc(label)}}</button>`
+      ).join('');
+    }}
+
+    function renderSavedTopics() {{
+      renderPersonaPills();
+      syncBacklogDataset();
+      const box = document.getElementById('saved-topics');
+      const quickSet = new Set(getActivePersona().pills.map((p) => p[1]));
       const pills = [];
-      if (datasets.size > 1) {{
+      if (datasets.size > 2 || currentDatasetKey !== 'default') {{
         pills.push(`<button type="button" class="topic-tag" data-ds-key="default" aria-current="${{currentDatasetKey === 'default' ? 'true' : 'false'}}">今日默认榜 (${{INITIAL.items.length}})</button>`);
       }}
       for (const [key, ds] of datasets.entries()) {{
-        if (key === 'default' || quickSet.has(ds.topic)) continue;
+        if (key === 'default' || key === 'backlog' || quickSet.has(ds.topic)) continue;
         pills.push(`<button type="button" class="topic-tag" data-ds-key="${{esc(key)}}" aria-current="${{key === currentDatasetKey ? 'true' : 'false'}}">#${{esc(ds.topic)}} (${{ds.items.length}})</button>`);
       }}
       box.innerHTML = pills.join('');
@@ -2728,8 +3034,10 @@ def render_studio_html(payload: dict) -> str:
       document.getElementById('dir-c2g').textContent = `🇨🇳→🌍 抓国内·发海外 (${{c2g}})`;
       document.getElementById('roundup-md').value = getActiveData().roundup_md || '';
       document.getElementById('dataset-label').textContent = getActiveData().topic
-        ? `垂直深挖「${{getActiveData().topic}}」 · ${{all.length}} 条结果`
-        : `AI视频与自媒体专版 · ${{getActiveData().date}}`;
+        ? `${{getActiveData().is_backlog ? '' : '垂直深挖「'}}${{getActiveData().topic}}${{getActiveData().is_backlog ? '' : '」'}} · ${{all.length}} 条`
+        : `${{getActivePersona().label}}专版 · ${{getActiveData().date}}`;
+      const mobFeedBtn = document.getElementById('mob-tab-feed');
+      if (mobFeedBtn) mobFeedBtn.textContent = `📋 选题库 (${{all.length}})`;
 
       const datePrefix = `${{getActiveData().date}}:`;
       const doneToday = Object.entries(getDoneMap()).filter(([k, v]) => v && k.startsWith(datePrefix)).length;
@@ -2770,7 +3078,10 @@ def render_studio_html(payload: dict) -> str:
       const doneMap = getDoneMap();
 
       if (!list.length) {{
-        feedEl.innerHTML = '<div class="empty-feed">当前筛选下暂无条目，请切换上方方向或分类。</div>';
+        const emptyMsg = currentDatasetKey === 'backlog'
+          ? '待发囤稿箱暂无条目：点上方「今日默认榜」挑选好选题并点「☆ 囤入待发箱」，每天取 1 篇精发防限流。'
+          : '当前筛选下暂无条目，请切换上方方向或分类。';
+        feedEl.innerHTML = `<div class="empty-feed">${{emptyMsg}}</div>`;
         document.getElementById('detail-inner').innerHTML = '';
         return;
       }}
@@ -2796,7 +3107,8 @@ def render_studio_html(payload: dict) -> str:
         const picked = pickedIds.has(it.id);
         const aiTag = it.ai_polished ? '<span class="ai-badge">✦精修</span>' : '';
         const affTag = it.has_affiliate_match ? '<span class="aff-badge" title="已自动替换为你的专属带货链接">💰带货</span>' : '';
-        const imgTag = it.hero_image ? '<span class="img-dot" title="已抓取原帖真实配图">🖼实图</span>' : '';
+        const starTag = isBacklogged(it.url) ? '<span class="dir-c2g" title="已在待发囤稿箱中">★已囤</span>' : '';
+        const imgTag = (it._customHeroSrc || it.local_hero || it.hero_image) ? '<span class="img-dot" title="已抓取或上传配图">🖼实图</span>' : '';
         const chkId = `chk-${{it.id}}`;
         return `<div class="feed-entry" data-active="${{active ? 'true' : 'false'}}" data-picked="${{picked ? 'true' : 'false'}}" data-done="${{isDone ? 'true' : 'false'}}">
           <label class="pick-label" for="${{esc(chkId)}}" title="勾选加入多图合集套卡 / X Thread">
@@ -2806,7 +3118,7 @@ def render_studio_html(payload: dict) -> str:
           <button type="button" class="feed-item" data-select-id="${{esc(it.id)}}" aria-current="${{active ? 'true' : 'false'}}">
             <div class="feed-row-top">
               <span class="dir-tag ${{isG2C ? 'dir-g2c' : 'dir-c2g'}}">${{isG2C ? '🌍→🇨🇳 海外搬国内' : '🇨🇳→🌍 国内搬海外'}}</span>
-              <span>${{affTag}} ${{imgTag}} ${{aiTag}} ${{esc(it.source)}} · ${{esc(it.metric)}} ${{isDone ? '✓' : ''}}</span>
+              <span>${{starTag}} ${{affTag}} ${{imgTag}} ${{aiTag}} ${{esc(it.source)}} · ${{esc(it.metric)}} ${{isDone ? '✓' : ''}}</span>
             </div>
             <div class="feed-title">${{esc(it.display_title)}}</div>
             <div class="feed-sub">${{esc(it.cat_label)}} · ${{esc(isG2C ? it.zh_summary : it.en_title)}}</div>
@@ -2883,10 +3195,12 @@ def render_studio_html(payload: dict) -> str:
             <h2 class="detail-title">${{esc(draft.cover_headline)}}</h2>
             <p class="detail-summary">${{esc(draft.cover_sub)}}</p>
             <div class="meta-actions" style="margin-top:0.55rem">
-              <button type="button" class="btn btn-accent" id="btn-dl-zip">⬇ 一键打包下载多图套卡 (${{slideCount}}张 PNG · ZIP)</button>
+              <button type="button" class="btn btn-accent" id="btn-share-roundup" title="手机端免解压直接呼出系统菜单批量存相册/发小红书">📱 手机一键存套卡 (${{slideCount}}张)</button>
+              <button type="button" class="btn" id="btn-dl-zip">⬇ 电脑下载 ZIP 套卡</button>
               <button type="button" class="btn btn-gemini" id="btn-polish-roundup">✨ ${{draft.ai_model ? 'Gemini 重新串联精修' : 'Gemini 串联精修合集文案'}}</button>
               <div class="style-pills" role="group" aria-label="套卡统一视觉风格">
                 <button type="button" class="style-pill" data-card-style="light" aria-pressed="${{effStyle === 'light'}}">浅色杂志</button>
+                <button type="button" class="style-pill" data-card-style="notes" aria-pressed="${{effStyle === 'notes'}}">备忘录爆款</button>
                 <button type="button" class="style-pill" data-card-style="dark" aria-pressed="${{effStyle === 'dark'}}">暗黑极客</button>
                 <button type="button" class="style-pill" data-card-style="cover" aria-pressed="${{effStyle === 'cover'}}">大字封面</button>
               </div>
@@ -2958,8 +3272,9 @@ def render_studio_html(payload: dict) -> str:
             <div role="tabpanel" id="panel-ru-video" aria-labelledby="tab-ru-video" hidden="until-found">
               <div class="panel-body">
                 <div class="panel-toolbar">
-                  <span class="panel-tag">45 秒快节奏盘点口播稿（直接把 ZIP 里的 ${{slideCount}} 张图拖进剪映即可成片）</span>
-                  <div style="display:flex;gap:0.4rem">
+                  <span class="panel-tag">45 秒快节奏盘点口播稿（直接把套卡拖进剪映，点右侧全屏提词器直接对着念）</span>
+                  <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+                    <button type="button" class="btn btn-gemini" data-teleprompter="f-ru-vid-script">🎥 全屏大字提词器</button>
                     <button type="button" class="btn btn-accent" data-copy-open="https://creator.douyin.com/creator-micro/content/upload" data-text-id="f-ru-vid-title">🚀 跳抖音发布 ↗</button>
                     <button type="button" class="btn" data-copy-open="https://channels.weixin.qq.com/platform/post/create" data-text-id="f-ru-vid-title">跳视频号 ↗</button>
                   </div>
@@ -3090,6 +3405,7 @@ def render_studio_html(payload: dict) -> str:
                 <button type="button" class="btn btn-ghost copy-button" command="--copy" commandfor="cur-url">复制链接</button>
                 <span class="tip" role="status"></span>
               </span>
+              <button type="button" class="btn" id="btn-star-item" aria-pressed="${{isBacklogged(it.url) ? 'true' : 'false'}}" title="好选题先囤进待发箱，每天取1篇发防限流">${{isBacklogged(it.url) ? '★ 已囤待发' : '☆ 囤入待发箱'}}</button>
               <button type="button" class="btn" id="btn-done-toggle" aria-pressed="${{isDone ? 'true' : 'false'}}">${{isDone ? '✓ 已发布' : '○ 标记已发'}}</button>
             </div>
           </div>
@@ -3097,16 +3413,18 @@ def render_studio_html(payload: dict) -> str:
           <div class="mini-card-box">
             <div class="style-pills" role="group" aria-label="海报视觉风格">
               <button type="button" class="style-pill" data-card-style="light" aria-pressed="${{effStyle === 'light'}}">浅色杂志</button>
+              <button type="button" class="style-pill" data-card-style="notes" aria-pressed="${{effStyle === 'notes'}}">备忘录</button>
               <button type="button" class="style-pill" data-card-style="dark" aria-pressed="${{effStyle === 'dark'}}">暗黑极客</button>
               <button type="button" class="style-pill" data-card-style="cover" aria-pressed="${{effStyle === 'cover'}}">大字封面</button>
             </div>
             <div class="mini-card-main">
-              <canvas id="active-poster-canvas" class="poster-canvas" width="1080" height="1440" title="点击放大/缩小预览（已自动嵌入原帖实测图）"></canvas>
+              <canvas id="active-poster-canvas" class="poster-canvas" width="1080" height="1440" title="点击放大/缩小预览（可直接按 ⌘V 粘贴你自己的截图替换配图！）"></canvas>
               <div class="mini-card-btns">
+                <button type="button" class="btn btn-accent" id="btn-share-single" title="手机免解压直接存相册/分享，电脑直接下载">📱 存图/分享</button>
                 <button type="button" class="btn" id="btn-copy-card">复制海报</button>
-                <button type="button" class="btn btn-ghost" id="btn-dl-card">下载海报</button>
-                ${{rawImgBtn}}
-                <button type="button" class="btn btn-ghost" id="btn-toggle-edit" aria-expanded="false">改图文字</button>
+                <button type="button" class="btn btn-ghost" id="btn-upload-shot" title="点此上传本地截图，或在页面任意空白处按 ⌘V 粘贴剪贴板截图">📷 换自有图</button>
+                ${{it._customHeroSrc ? '<button type="button" class="btn btn-ghost" id="btn-reset-shot">↺ 还原原图</button>' : rawImgBtn}}
+                <button type="button" class="btn btn-ghost" id="btn-toggle-edit" aria-expanded="false">改字/角标</button>
               </div>
             </div>
           </div>
@@ -3120,6 +3438,17 @@ def render_studio_html(payload: dict) -> str:
           <div class="field-group">
             <label for="edit-card-body">海报核心金句</label>
             <input type="text" id="edit-card-body" class="text-input" value="${{esc(it.card_body)}}">
+          </div>
+          <div class="field-group" style="grid-column:1 / -1">
+            <label for="edit-card-sticker">右上角吸睛角标贴纸（可点选快捷角标或自由输入，留空无角标）</label>
+            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center">
+              <input type="text" id="edit-card-sticker" class="text-input" style="max-width:190px" placeholder="如：🔥 亲测免费" value="${{esc(it.card_sticker ?? state.cardSticker)}}">
+              <button type="button" class="human-chip" data-sticker-val="">无角标</button>
+              <button type="button" class="human-chip" data-sticker-val="🔥 亲测免费">🔥 亲测免费</button>
+              <button type="button" class="human-chip" data-sticker-val="⚡ 开源平替">⚡ 开源平替</button>
+              <button type="button" class="human-chip" data-sticker-val="💰 副业利器">💰 副业利器</button>
+              <button type="button" class="human-chip" data-sticker-val="🎯 保姆级实测">🎯 保姆级实测</button>
+            </div>
           </div>
         </div>
 
@@ -3237,8 +3566,9 @@ def render_studio_html(payload: dict) -> str:
             <div role="tabpanel" id="panel-video" aria-labelledby="tab-video"${{hideAttr('video')}}>
               <div class="panel-body">
                 <div class="panel-toolbar">
-                  <span class="panel-tag">35 秒三段式录屏口播稿（适配剪映图文成片）</span>
-                  <div style="display:flex;gap:0.4rem">
+                  <span class="panel-tag">35 秒三段式口播稿（点右侧全屏大字提词器可直接架手机/电脑开录）</span>
+                  <div style="display:flex;gap:0.4rem;flex-wrap:wrap">
+                    <button type="button" class="btn btn-gemini" data-teleprompter="f-vid-script">🎥 全屏大字提词器</button>
                     <button type="button" class="btn btn-accent" data-copy-open="https://creator.douyin.com/creator-micro/content/upload" data-text-id="f-vid-title">🚀 跳抖音发布 ↗</button>
                     <button type="button" class="btn" data-copy-open="https://channels.weixin.qq.com/platform/post/create" data-text-id="f-vid-title">跳视频号 ↗</button>
                   </div>
@@ -3432,6 +3762,89 @@ def render_studio_html(payload: dict) -> str:
       return copyCanvasPngById('active-poster-canvas');
     }}
 
+    function setMobilePane(pane) {{
+      document.body.dataset.mobilePane = pane;
+      const fBtn = document.getElementById('mob-tab-feed');
+      const dBtn = document.getElementById('mob-tab-detail');
+      if (fBtn) {{
+        fBtn.setAttribute('aria-pressed', String(pane === 'feed'));
+        fBtn.classList.toggle('btn-accent', pane === 'feed');
+      }}
+      if (dBtn) {{
+        dBtn.setAttribute('aria-pressed', String(pane === 'detail'));
+        dBtn.classList.toggle('btn-accent', pane === 'detail');
+      }}
+    }}
+
+    function applyCustomHeroFile(file) {{
+      if (!file || !String(file.type || '').startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = () => {{
+        const dataUrl = String(reader.result || '');
+        if (!dataUrl) return;
+        const target = state.mode === 'roundup'
+          ? getPickedItems()[0]
+          : getActiveData().items.find((x) => x.id === state.selectedId);
+        if (!target) return;
+        target._customHeroSrc = dataUrl;
+        renderFeed();
+        flashStatus('✓ 已嵌入你上传/粘贴的自有实测截图（海报已实时重绘）！');
+      }};
+      reader.readAsDataURL(file);
+    }}
+
+    async function downloadCanvasPng(canvas, filename) {{
+      const blob = await canvasToBlob(canvas);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2500);
+    }}
+
+    async function shareOrSaveCanvases(canvases, names, title, copyTextId, preferNativeShare) {{
+      if (!canvases.length) return;
+      if (copyTextId) {{
+        const txt = document.getElementById(copyTextId)?.value || '';
+        if (txt) await writeText(txt);
+      }}
+      const files = [];
+      for (let i = 0; i < canvases.length; i++) {{
+        const blob = await canvasToBlob(canvases[i]);
+        files.push(new File([blob], names[i] || `slide-${{i + 1}}.png`, {{ type: 'image/png' }}));
+      }}
+      const isTouchDevice = window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+      if ((preferNativeShare || isTouchDevice) && navigator.canShare && navigator.canShare({{ files }})) {{
+        try {{
+          await navigator.share({{ files, title: title || 'CrossFlow 海报' }});
+          flashStatus(`✓ 已呼出系统存图/分享菜单（共 ${{files.length}} 张高清图，文案已同步复制）`);
+          return;
+        }} catch (err) {{
+          if (err && err.name === 'AbortError') return;
+        }}
+      }}
+      if (files.length === 1) {{
+        await downloadCanvasPng(canvases[0], files[0].name);
+        flashStatus('✓ 已下载 1080×1440 高清海报 PNG');
+      }} else {{
+        const entries = [];
+        for (const f of files) {{
+          entries.push({{ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }});
+        }}
+        const zipBlob = buildZipBlob(entries);
+        const url = URL.createObjectURL(zipBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `CrossFlow-${{getActiveData().date}}-合集套卡-${{entries.length}}P.zip`;
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2500);
+        flashStatus(`✓ 当前桌面浏览器不支持多图系统分享面板，已自动打包下载 ${{entries.length}} 张套卡 ZIP`);
+      }}
+    }}
+
     async function callGeminiBrowserJson(prompt, explicitKey, explicitModel) {{
       const cfg = getLocalStaticCfg();
       const key = (explicitKey || cfg.gemini_api_key || '').trim();
@@ -3453,14 +3866,15 @@ def render_studio_html(payload: dict) -> str:
 
     async function polishItemBrowser(item, human_note) {{
       const isG2C = item.direction === 'global_to_cn';
+      const personaDesc = getActivePersona().prompt;
       const noteLine = human_note ? `\\n【博主亲自试玩的一手感受（必须自然融进小红书开头、口播稿与X推文中）】：“${{human_note}}”\\n` : '';
       const cardRule = isG2C
         ? 'card_headline(14字内中文海报短标题)、card_body(38字内大白话痛点提炼)、card_bullets(3条20字内干货细节数组)'
         : 'card_headline(punchy 4-7 word English headline)、card_body(1-sentence English value prop <120 chars)、card_bullets(3 English bullets <55 chars)';
-      const prompt = `你是专注「AI视频/短剧/配音字幕/自媒体内容自动化与一人副业提效」的实战博主（国内小红书+视频号，海外X英文号）。请基于以下原帖真实摘录重写多端文案，严禁机翻套话与AI八股文。${{noteLine}}
+      const prompt = `【当前博主人设定位】${{personaDesc}}\\n请基于以下原帖真实摘录重写多端文案，严禁机翻套话与AI八股文。${{noteLine}}
 【选题】方向：${{item.dir_label}} | 来源：${{item.source}} (${{item.metric}}) | 标题：${{item.full_name}} | 摘要：${{item.tagline}} | 链接：${{item.url}} | 版块：${{item.subreddit}}
 【原帖正文摘录】${{item.excerpt || item.tagline}}
-请输出严格JSON，包含：display_title, zh_summary, en_title, ${{cardRule}}, xhs_title(≤19字), xhs_body(严禁任何http网址外链), video_title, video_script(35秒口播稿), article_md(0外链), geek_post, x_en(末尾附 ${{item.url}}), threads_en(末尾附 ${{item.url}}), reddit_title, reddit_body(附 ${{item.url}})。`;
+请输出严格JSON，包含：display_title, zh_summary, en_title, ${{cardRule}}, xhs_title(≤19字), xhs_body(严禁任何http网址外链，带贴合该人设的#标签), video_title, video_script(35秒口播稿), article_md(0外链), geek_post, x_en(末尾附 ${{item.url}}), threads_en(末尾附 ${{item.url}}), reddit_title, reddit_body(附 ${{item.url}})。`;
       const res = await callGeminiBrowserJson(prompt);
       Object.assign(item, res);
       if (Array.isArray(item.card_bullets)) item.card_bullets = item.card_bullets.slice(0, 3).map(String);
@@ -3478,7 +3892,7 @@ def render_studio_html(payload: dict) -> str:
         `${{i + 1}}. ${{it.display_title}} (${{it.en_title}}) | ${{it.source}} ${{it.metric}} | ${{it.zh_summary}} | Link: ${{it.matched_affiliate_url || it.out_url || it.url}}`
       ).join('\\n');
       const noteLine = human_note ? `\\n【博主亲自实测总评（必须自然融入开头）】：“${{human_note}}”\\n` : '';
-      const prompt = `你是「AI视频/自媒体创作提效」实战博主。请将以下 ${{n}} 个高潜项目串联成合集套卡文案与英文 X Thread，严禁套话。${{noteLine}}
+      const prompt = `【当前博主人设定位】${{getActivePersona().prompt}}\\n请将以下 ${{n}} 个高潜项目串联成合集套卡文案与英文 X Thread，严禁套话。${{noteLine}}
 ${{brief}}
 输出严格JSON，含：cover_kicker(14字内), cover_headline(16字内带数字${{n}}), cover_sub(28字内), xhs_title(≤19字), xhs_body(按P2..P${{n + 1}}拆解，严禁http外链), x_tweets(长度${{n + 1}}的英文推文数组，第1条强钩子无外链，后${{n}}条逐个带对应Link), video_title, video_script(45秒卡点口播), article_md(0外链)。`;
       const res = await callGeminiBrowserJson(prompt);
@@ -3580,9 +3994,9 @@ ${{brief}}
             `核心：${{it.tagline.slice(0, 36)}}`,
             isG2C ? '点右上角 ✨ Gemini 可直接浏览器精修中文笔记' : 'Tap ✨ Gemini to rewrite into native English post',
           ],
-          xhs_title: `自媒体/做视频省事了：${{it.name}}`.slice(0, 20),
-          xhs_body: `今天围绕「${{topic}}」在 ${{it.source}} 挖到一个高热度项目（${{it.metric}}）：\\n「${{it.name}}」\\n\\n💡 核心功能：\\n${{it.tagline}}\\n\\n📌 感兴趣搜名字「${{it.name}}」即可（纯技术分享无广，0外链）。\\n\\n#AI视频 #自媒体工具 #效率神器`,
-          video_title: `自媒体省事了：${{it.name}} #AI视频 #自媒体工具`,
+          xhs_title: `自媒体/提效省事了：${{it.name}}`.slice(0, 20),
+          xhs_body: `今天围绕「${{topic}}」在 ${{it.source}} 挖到一个高热度项目（${{it.metric}}）：\\n「${{it.name}}」\\n\\n💡 核心功能：\\n${{it.tagline}}\\n\\n📌 感兴趣搜名字「${{it.name}}」即可（纯技术分享无广，0外链）。\\n\\n${{getActivePersona().tags}}`,
+          video_title: `提效省事了：${{it.name}} ${{getActivePersona().tags}}`,
           video_script: `【前3秒钩子】\\n“做「${{topic}}」的朋友看过来，今天在 ${{it.source}} 挖到《${{it.name}}》（${{it.metric}}）！”\\n\\n【中间20秒核心拆解】\\n“它主打的就是：${{it.tagline}}。”\\n\\n【结尾5秒互动】\\n“怕忘先点收藏，点 ✨ Gemini 润色可一键转成大白话口播稿！”`,
           article_md: `### ${{it.name}}（${{it.source}} ${{it.metric}}）\\n\\n- **核心**：${{it.tagline}}\\n- **检索词**：\\`${{it.full_name}}\\``,
           geek_post: `【${{topic}}】${{it.name}}（${{it.source}} · ${{it.metric}}）\\n\\n${{it.tagline}}`,
@@ -3649,6 +4063,129 @@ ${{brief}}
         return;
       }}
 
+      if (e.target.closest('#mob-tab-feed')) {{
+        setMobilePane('feed');
+        return;
+      }}
+      if (e.target.closest('#mob-tab-detail')) {{
+        setMobilePane('detail');
+        return;
+      }}
+
+      if (e.target.closest('#btn-backlog-ds')) {{
+        syncBacklogDataset();
+        if (!getBacklogList().length && currentDatasetKey !== 'backlog') {{
+          flashStatus('⭐ 待发囤稿箱还是空的：在好选题里点「☆ 囤入待发箱」即可跨日期暂存');
+          return;
+        }}
+        currentDatasetKey = currentDatasetKey === 'backlog' ? 'default' : 'backlog';
+        pickedIds.clear();
+        state.mode = 'single';
+        state.roundupDraft = null;
+        state.selectedId = getActiveData().items[0]?.id || null;
+        renderFeed();
+        return;
+      }}
+
+      if (e.target.closest('#btn-star-item')) {{
+        const cur = getActiveData().items.find((x) => x.id === state.selectedId);
+        if (!cur) return;
+        const added = toggleBacklogItem(cur);
+        if (!added && currentDatasetKey === 'backlog') {{
+          state.selectedId = getActiveData().items[0]?.id || null;
+        }}
+        renderFeed();
+        flashStatus(added
+          ? `⭐ 已囤入待发箱（当前共 ${{getBacklogList().length}} 篇存粮，每天取 1 篇精发防刷屏限流）`
+          : '已从待发囤稿箱移除');
+        return;
+      }}
+
+      const stickerChip = e.target.closest('[data-sticker-val]');
+      if (stickerChip) {{
+        const val = stickerChip.dataset.stickerVal || '';
+        state.cardSticker = val;
+        const cur = getActiveData().items.find((x) => x.id === state.selectedId);
+        if (cur) cur.card_sticker = val;
+        const inp = document.getElementById('edit-card-sticker');
+        if (inp) inp.value = val;
+        renderPosterCanvas(document.getElementById('active-poster-canvas'), cur);
+        return;
+      }}
+
+      if (e.target.closest('#btn-upload-shot')) {{
+        document.getElementById('custom-img-input')?.click();
+        return;
+      }}
+
+      if (e.target.closest('#btn-reset-shot')) {{
+        const cur = getActiveData().items.find((x) => x.id === state.selectedId);
+        if (cur && cur._customHeroSrc) {{
+          delete cur._customHeroSrc;
+          renderFeed();
+          flashStatus('↺ 已还原为原帖默认配图');
+        }}
+        return;
+      }}
+
+      const tpTrigger = e.target.closest('[data-teleprompter]');
+      if (tpTrigger) {{
+        const srcEl = document.getElementById(tpTrigger.dataset.teleprompter);
+        const tpDialog = document.getElementById('teleprompter-dialog');
+        if (srcEl && tpDialog) {{
+          document.getElementById('tp-text').textContent = srcEl.value || '暂无口播稿内容';
+          const stage = document.getElementById('tp-stage');
+          if (stage) stage.scrollTop = 0;
+          tpDialog.showModal();
+        }}
+        return;
+      }}
+
+      if (e.target.closest('#btn-share-single')) {{
+        const btn = e.target.closest('#btn-share-single');
+        if (btn.getAttribute('aria-disabled') === 'true') return;
+        const canvas = document.getElementById('active-poster-canvas');
+        const cur = getActiveData().items.find((x) => x.id === state.selectedId);
+        if (!canvas || !cur) return;
+        btn.setAttribute('aria-disabled', 'true');
+        try {{
+          await renderPosterCanvas(canvas, cur);
+          const slug = (cur.name || 'poster').replace(/[^a-zA-Z0-9\\u4e00-\\u9fa5_-]+/g, '_');
+          const copyId = cur.direction === 'global_to_cn' ? 'f-xhs-body' : 'f-xen';
+          await shareOrSaveCanvases([canvas], [`${{getActiveData().date}}-${{slug}}.png`], cur.display_title, copyId, false);
+        }} catch (err) {{
+          flashStatus('⚠️ 存图失败：' + (err.message || '未知错误'));
+        }} finally {{
+          btn.removeAttribute('aria-disabled');
+        }}
+        return;
+      }}
+
+      if (e.target.closest('#btn-share-roundup')) {{
+        const btn = e.target.closest('#btn-share-roundup');
+        if (btn.getAttribute('aria-disabled') === 'true') return;
+        const canvases = Array.from(document.querySelectorAll('.roundup-slide-canvas'));
+        if (!canvases.length) return;
+        btn.setAttribute('aria-disabled', 'true');
+        const origText = btn.textContent;
+        btn.textContent = '📱 正在合成高清多图…';
+        try {{
+          const items = getPickedItems();
+          await renderRoundupCoverCanvas(document.getElementById('ru-canvas-0'), items, state.roundupDraft || buildRoundupDefaultCopy(items));
+          for (let i = 0; i < items.length; i++) {{
+            await renderPosterCanvas(document.getElementById(`ru-canvas-${{i + 1}}`), items[i], {{ slideNum: i + 1, slideTotal: items.length }});
+          }}
+          const names = canvases.map((cv, idx) => cv.dataset.slideName || `0${{idx}}-slide.png`);
+          await shareOrSaveCanvases(canvases, names, (state.roundupDraft || {{}}).cover_headline || 'CrossFlow 合集套卡', 'f-ru-xhs-body', true);
+        }} catch (err) {{
+          flashStatus('⚠️ 存图失败：' + (err.message || '未知错误'));
+        }} finally {{
+          btn.removeAttribute('aria-disabled');
+          btn.textContent = origText;
+        }}
+        return;
+      }}
+
       const styleBtn = e.target.closest('[data-card-style]');
       if (styleBtn) {{
         state.cardStyle = styleBtn.dataset.cardStyle;
@@ -3668,6 +4205,7 @@ ${{brief}}
         pickTop5();
         if (getPickedItems().length >= 2) {{
           state.mode = 'roundup';
+          if (window.innerWidth <= 860) setMobilePane('detail');
           renderFeed();
           flashStatus(`✓ 已智选 ${{getPickedItems().length}} 款高潜项目并生成多图套卡与 X Thread`);
         }} else {{
@@ -3680,6 +4218,7 @@ ${{brief}}
         if (getPickedItems().length < 2) pickTop5();
         if (getPickedItems().length >= 2) {{
           state.mode = 'roundup';
+          if (window.innerWidth <= 860) setMobilePane('detail');
           renderFeed();
         }} else {{
           flashStatus('请至少勾选 2 个项目以生成合集套卡');
@@ -3823,7 +4362,7 @@ ${{brief}}
           if (isStaticHost) {{
             draftObj = await polishRoundupBrowser(items, human_note);
           }} else {{
-            const resp = await authedPost('/api/polish-roundup', {{ items, human_note }});
+            const resp = await authedPost('/api/polish-roundup', {{ items, human_note, persona_prompt: getActivePersona().prompt }});
             const data = await resp.json();
             if (!resp.ok) throw new Error(data.error || '合集润色失败');
             draftObj = data.draft || {{}};
@@ -3864,6 +4403,7 @@ ${{brief}}
               date: getActiveData().date,
               is_default: currentDatasetKey === 'default',
               human_note,
+              persona_prompt: getActivePersona().prompt,
               item: cur
             }});
             const data = await resp.json();
@@ -3884,6 +4424,7 @@ ${{brief}}
       if (feedBtn) {{
         state.selectedId = feedBtn.dataset.selectId;
         state.mode = 'single';
+        if (window.innerWidth <= 860) setMobilePane('detail');
         renderFeed();
         return;
       }}
@@ -3971,6 +4512,12 @@ ${{brief}}
     }});
 
     document.addEventListener('change', (e) => {{
+      if (e.target.id === 'custom-img-input') {{
+        const file = e.target.files?.[0];
+        if (file) applyCustomHeroFile(file);
+        e.target.value = '';
+        return;
+      }}
       const chk = e.target.closest('.pick-check');
       if (chk) {{
         const pid = chk.dataset.pickId;
@@ -3982,12 +4529,26 @@ ${{brief}}
       }}
     }});
 
+    document.addEventListener('paste', (e) => {{
+      const imgItem = Array.from(e.clipboardData?.items || []).find((x) => String(x.type || '').startsWith('image/'));
+      if (imgItem) {{
+        const file = imgItem.getAsFile();
+        if (file) {{
+          e.preventDefault();
+          applyCustomHeroFile(file);
+        }}
+      }}
+    }});
+
     document.addEventListener('input', (e) => {{
-      if (e.target.matches('#edit-card-title, #edit-card-body')) {{
+      if (e.target.matches('#edit-card-title, #edit-card-body, #edit-card-sticker')) {{
         const cur = getActiveData().items.find((x) => x.id === state.selectedId);
         if (!cur) return;
         cur.card_headline = document.getElementById('edit-card-title').value;
         cur.card_body = document.getElementById('edit-card-body').value;
+        const st = document.getElementById('edit-card-sticker')?.value ?? '';
+        cur.card_sticker = st;
+        state.cardSticker = st;
         renderPosterCanvas(document.getElementById('active-poster-canvas'), cur);
       }}
     }});
@@ -4002,6 +4563,8 @@ ${{brief}}
       const affiliate_rules = document.getElementById('aff-rules-input').value.trim();
       const global_cta = document.getElementById('global-cta-input').value.trim();
       const cn_cta = document.getElementById('cn-cta-input').value.trim();
+      const custom_persona = document.getElementById('custom-persona-input')?.value.trim() || '';
+      localStorage.setItem('crossflow_custom_persona', custom_persona);
 
       saveBtn.setAttribute('aria-disabled', 'true');
       saveBtn.textContent = key ? '验证并保存中…' : '保存中…';
@@ -4161,6 +4724,110 @@ ${{brief}}
     document.getElementById('aff-rules-input').value = monetizeCfg.affiliate_rules || '';
     document.getElementById('global-cta-input').value = monetizeCfg.global_cta || '';
     document.getElementById('cn-cta-input').value = monetizeCfg.cn_cta || '';
+    setMobilePane(window.innerWidth <= 860 ? 'feed' : 'detail');
+
+    // --- Creator Persona Switcher Boot ---
+    const personaSelect = document.getElementById('persona-select');
+    const customPersonaInput = document.getElementById('custom-persona-input');
+    if (customPersonaInput) {{
+      customPersonaInput.value = localStorage.getItem('crossflow_custom_persona') || '';
+      customPersonaInput.addEventListener('change', () => {{
+        localStorage.setItem('crossflow_custom_persona', customPersonaInput.value.trim());
+      }});
+    }}
+    if (personaSelect) {{
+      if (!PERSONA_PRESETS[state.personaKey]) state.personaKey = 'ai_video';
+      personaSelect.value = state.personaKey;
+      personaSelect.addEventListener('change', () => {{
+        state.personaKey = personaSelect.value;
+        localStorage.setItem('crossflow_persona', state.personaKey);
+        state.roundupSig = '';
+        state.roundupDraft = null;
+        if (state.personaKey === 'custom') {{
+          const barEl = document.getElementById('ai-config-bar');
+          barEl.hidden = false;
+          document.getElementById('btn-ai-settings').setAttribute('aria-expanded', 'true');
+          customPersonaInput?.focus();
+        }}
+        renderFeed();
+        flashStatus(`🎭 已切换至「${{getActivePersona().label}}」赛道：快捷抓源词、标签与 Gemini 改写口吻已同步`);
+      }});
+    }}
+
+    // --- Native Modal Teleprompter Controller + Safari closedby Fallback ---
+    (() => {{
+      const tpDialog = document.getElementById('teleprompter-dialog');
+      if (!tpDialog) return;
+      const stage = document.getElementById('tp-stage');
+      const playBtn = document.getElementById('tp-play-btn');
+      const resetBtn = document.getElementById('tp-reset-btn');
+      const speedSel = document.getElementById('tp-speed');
+      const fontInc = document.getElementById('tp-font-inc');
+      const fontDec = document.getElementById('tp-font-dec');
+      const mirrorBtn = document.getElementById('tp-mirror-btn');
+      let rafId = 0;
+      let lastTs = 0;
+      let fontRem = 2.0;
+
+      function stopTp() {{
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = 0;
+        lastTs = 0;
+        playBtn.textContent = '▶ 开始滚动';
+      }}
+
+      function stepTp(ts) {{
+        if (!tpDialog.open) {{ stopTp(); return; }}
+        if (!lastTs) lastTs = ts;
+        const dtMs = Math.min(64, ts - lastTs);
+        lastTs = ts;
+        const pxPerSec = 52 * Number(speedSel.value || 1.1);
+        stage.scrollTop += (pxPerSec * dtMs) / 1000;
+        if (stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 2) {{
+          stopTp();
+          return;
+        }}
+        rafId = requestAnimationFrame(stepTp);
+      }}
+
+      playBtn.addEventListener('click', () => {{
+        if (rafId) {{ stopTp(); return; }}
+        if (stage.scrollTop + stage.clientHeight >= stage.scrollHeight - 4) stage.scrollTop = 0;
+        playBtn.textContent = '⏸ 暂停';
+        rafId = requestAnimationFrame(stepTp);
+      }});
+      resetBtn.addEventListener('click', () => {{ stopTp(); stage.scrollTop = 0; }});
+      fontInc.addEventListener('click', () => {{
+        fontRem = Math.min(3.4, +(fontRem + 0.25).toFixed(2));
+        tpDialog.style.setProperty('--tp-font-size', `${{fontRem}}rem`);
+      }});
+      fontDec.addEventListener('click', () => {{
+        fontRem = Math.max(1.25, +(fontRem - 0.25).toFixed(2));
+        tpDialog.style.setProperty('--tp-font-size', `${{fontRem}}rem`);
+      }});
+      mirrorBtn.addEventListener('click', () => {{
+        const next = stage.dataset.mirror !== 'true';
+        stage.dataset.mirror = String(next);
+        mirrorBtn.setAttribute('aria-pressed', String(next));
+      }});
+      tpDialog.addEventListener('close', () => {{
+        stopTp();
+        tpDialog.returnValue = '';
+      }});
+
+      if (!('closedBy' in HTMLDialogElement.prototype)) {{
+        const isOutside = (ev) => {{
+          const r = tpDialog.getBoundingClientRect();
+          return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+        }};
+        let pressedOutside = false;
+        tpDialog.addEventListener('pointerdown', (ev) => {{ pressedOutside = ev.target === tpDialog && isOutside(ev); }});
+        tpDialog.addEventListener('pointerup', (ev) => {{
+          if (pressedOutside && ev.target === tpDialog && isOutside(ev)) tpDialog.close();
+          pressedOutside = false;
+        }});
+      }}
+    }})();
 
     const daySelect = document.getElementById('day-select');
     daySelect.addEventListener('change', () => {{
@@ -4527,12 +5194,13 @@ class HunterRequestHandler(http.server.BaseHTTPRequestHandler):
             body = self._read_json_body(131072)
             items = body.get("items")
             human_note = str(body.get("human_note") or "").strip()[:300]
+            persona_prompt = str(body.get("persona_prompt") or "").strip()[:500]
             if not isinstance(items, list) or len(items) < 2:
                 self._send_json(400, {"error": "请至少选择 2 个项目生成合集"})
                 return
             try:
                 mon_cfg = load_monetize_config(self.base_dir)
-                draft = gemini_polish_roundup(items[:8], human_note=human_note, mon_cfg=mon_cfg)
+                draft = gemini_polish_roundup(items[:8], human_note=human_note, mon_cfg=mon_cfg, persona_prompt=persona_prompt)
                 self._send_json(200, {"ok": True, "draft": draft})
             except Exception as e:
                 self._send_json(500, {"error": str(e)})
@@ -4544,13 +5212,14 @@ class HunterRequestHandler(http.server.BaseHTTPRequestHandler):
             body = self._read_json_body(65536)
             item = body.get("item")
             human_note = str(body.get("human_note") or "").strip()[:300]
+            persona_prompt = str(body.get("persona_prompt") or "").strip()[:500]
             date_str = str(body.get("date") or dt.date.today().isoformat())
             if not isinstance(item, dict) or not item.get("url"):
                 self._send_json(400, {"error": "无效的选题数据"})
                 return
             try:
                 mon_cfg = load_monetize_config(self.base_dir)
-                polished = apply_monetization(gemini_polish_item(dict(item), human_note=human_note), mon_cfg)
+                polished = apply_monetization(gemini_polish_item(dict(item), human_note=human_note, persona_prompt=persona_prompt), mon_cfg)
                 # Persist polished copy back into daily items.json + index.html if on default daily dataset
                 if body.get("is_default") and re.match(r"^\d{4}-\d{2}-\d{2}$", date_str):
                     day_dir = self.base_dir / "output" / date_str
@@ -4736,6 +5405,11 @@ def selftest() -> None:
     assert "callGeminiBrowserJson" in page and "huntTopicBrowser" in page
     assert "buildZipBlob" in page and "aff-rules-input" in page
     assert 'data-card-style="light"' in page and 'data-card-style="cover"' in page
+    assert 'data-card-style="notes"' in page and "drawCornerSticker" in page
+    assert 'id="persona-select"' in page and "PERSONA_PRESETS" in page
+    assert 'id="teleprompter-dialog"' in page and 'closedby="any"' in page and "closedBy" in page
+    assert "btn-share-roundup" in page and "btn-share-single" in page
+    assert "btn-star-item" in page and "btn-backlog-ds" in page and "mobile-tabbar" in page
     print("SELFTEST OK")
 
 
